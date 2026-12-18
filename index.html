@@ -231,7 +231,7 @@ const papel = (() => {
 // ---------- Música ----------
 /** Canción incrustada si la hay; si no, una cajita de música hecha con el propio navegador. */
 const musica = (() => {
-  let ctx, reloj, audio, pista = 0;
+  let ctx, reloj, audio, pista = 0, cartaAudio, enCarta = false;
   // Canciones de fondo desde el resumen, una tras otra (recortadas: Atardecer del segundo 15 al 60, Flores desde el 45).
   const LISTA = ['atardecer.mp3', 'flores.mp3'];
   const pasos = [0, 4, 7, 11, 12, 11, 7, 4, -3, 0, 4, 7, 9, 7, 4, 0, -7, -3, 0, 4, 5, 4, 0, -3, -5, -1, 2, 5, 7, 5, 2, -1].map(n => [n, .5]);
@@ -244,7 +244,7 @@ const musica = (() => {
     o.connect(g); o2.connect(g); g.connect(ctx.destination); o.start(t); o2.start(t); o.stop(t + dura + .55); o2.stop(t + dura + .55);
   }
   function callarCaja() { clearInterval(reloj); if (ctx) { ctx.close(); ctx = null; } }
-  function parar() { callarCaja(); if (audio) audio.pause(); }
+  function parar() { callarCaja(); if (audio) audio.pause(); if (cartaAudio) cartaAudio.pause(); enCarta = false; }
   const sonandoLista = () => audio && !audio.paused;
   function poner(i) {
     pista = i % LISTA.length;
@@ -265,13 +265,21 @@ const musica = (() => {
     reloj = setInterval(() => { while (ctx && t < ctx.currentTime + .5) { const [n, d] = notas[i++ % notas.length]; nota(n, t, d * pulso); t += d * pulso; } }, 120);
   }
   return {
-    fondo: lista,
+    fondo() { enCarta = false; if (cartaAudio) cartaAudio.pause(); lista(); },
+    // La carta tiene su propia canción (ya recortada desde 3:06 hasta el final); suena una vez.
+    carta() {
+      parar();
+      enCarta = true;
+      cartaAudio = cartaAudio || Object.assign(new Audio('carta.mp3'), { preload: 'auto' });
+      cartaAudio.currentTime = 0;
+      cartaAudio.play().catch(() => {});
+    },
     // Pastel y felicitación: si las canciones ya suenan, siguen; si no, empiezan.
     cumple() { if (!sonandoLista()) caja(cumple, .5); },
     cancion() { if (sonandoLista()) return; if (audio?.src) { callarCaja(); audio.play().catch(() => {}); } else lista(); }, // tras soplar, sigue donde iba
     sinCancion: () => !sonandoLista(),
-    pausa() { if (ctx) ctx.suspend().catch(() => {}); if (audio) audio.pause(); },
-    sigue() { if (ctx) ctx.resume().catch(() => {}); else if (audio?.src) audio.play().catch(() => {}); },
+    pausa() { if (ctx) ctx.suspend().catch(() => {}); if (audio) audio.pause(); if (cartaAudio) cartaAudio.pause(); },
+    sigue() { if (ctx) ctx.resume().catch(() => {}); else if (enCarta) { if (!cartaAudio.ended) cartaAudio.play().catch(() => {}); } else if (audio?.src) audio.play().catch(() => {}); },
     parar,
   };
 })();
@@ -437,7 +445,7 @@ function fiesta() {
   const video = el('video', { class: 'tulipanes', src: 'tulipanes.mp4', muted: '', playsinline: '', loop: '', autoplay: '', preload: 'auto', 'aria-hidden': 'true' });
   video.muted = true;
   mostrar(el('main', { class: 'pantalla fija centro flores', style: 'gap:22px' }, video, el('h1', {}, `¡Felicidades, ${C.nombre}!`),
-    el('button', { class: 'boton', onclick: () => { if (musica.sinCancion()) musica.cancion(); carta(true); } }, 'Leer tu carta')));
+    el('button', { class: 'boton', onclick: () => carta(true) }, 'Leer tu carta')));
   video.play().catch(() => {});
   const r = setInterval(papel, 2400); alSalir.push(() => clearInterval(r));
 }
@@ -449,6 +457,8 @@ function volver() { if (history.state?.dentro) history.back(); else inicio(); }
 addEventListener('popstate', () => { if (guardado.d.visto) { sonando = false; musica.parar(); inicio(); } });
 
 function carta(primera) {
+  sonando = true;
+  musica.carta();
   const hoja = el('article', { class: 'carta' });
   const sigue = el('button', { class: 'boton', style: 'align-self:center', onclick: () => { if (primera) { guardado.d.visto = true; guardado.guardar(); sonando = false; musica.parar(); inicio(); } else volver(); } }, primera ? 'Ver todo lo demás' : 'Volver');
   mostrar(el('main', { class: 'pantalla' }, primera ? el('h2', { style: 'text-align:center' }, 'Tu carta') : cabeza('Tu carta'), hoja, sigue));
