@@ -133,6 +133,12 @@ p { text-wrap: pretty; }
 .flores h1 { text-shadow: 0 3px 18px #000; }
 .tulipanes { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; pointer-events: none; }
 @media (orientation: portrait) { .tulipanes { object-fit: cover; } }
+
+/* Torre: mejores al terminar */
+.mejores { background: var(--papel); border-radius: 14px; box-shadow: var(--sombra); padding: 10px 20px; width: min(100%, 340px); display: grid; gap: 4px; }
+.fila-mejor { display: flex; justify-content: space-between; gap: 12px; font-size: 1.2rem; }
+.fila-mejor b { font: 400 1.25rem var(--grande); }
+.fila-mejor:nth-child(1) b { color: #c98a00; } .fila-mejor:nth-child(2) b { color: var(--tomate); }
 </style>
 </head>
 <body>
@@ -480,8 +486,8 @@ const OBJETOS = {
   snake: () => svg('0 0 180 140', '<g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M22 118h84a21 21 0 0 0 0-42H62a21 21 0 0 1 0-42h50" stroke="#1d1f4d" stroke-width="32"/><path d="M22 118h84a21 21 0 0 0 0-42H62a21 21 0 0 1 0-42h50" stroke="#17a673" stroke-width="25"/><path d="M22 118h84a21 21 0 0 0 0-42H62a21 21 0 0 1 0-42h34" stroke="#ffc933" stroke-width="9" stroke-dasharray="0 21"/></g><path d="M94 20l12-20 12 18z" fill="#ff5a4f" stroke="#1d1f4d" stroke-width="3" stroke-linejoin="round"/><circle cx="114" cy="30" r="5.5" fill="#fff"/><circle cx="116" cy="30" r="2.8" fill="#1d1f4d"/><path d="M128 37h12l5-4M140 37l5 4" stroke="#ff5a4f" stroke-width="3" fill="none" stroke-linecap="round"/><g transform="translate(150 84)"><path d="M-17 4h34l-5 24h-24z" fill="#ff5a4f"/><path d="M-20 5a12 12 0 0 1 7-19a14 14 0 0 1 26 0a12 12 0 0 1 7 19z" fill="#fff"/><circle cy="-22" r="5" fill="#ffc933"/></g>'),
   torre() { // los mismos animales del juego
     const c = el('canvas', { width: 400, height: 400, 'aria-hidden': 'true' }), x = c.getContext('2d');
-    x.translate(195, 385); x.scale(2, 2);
-    [[0, -39, 0], [2, -93, .03], [6, -153, -.06]].forEach(([i, y, angle]) => dibujarAnimal(x, { animal: ANIMALES[i], position: { x: -6, y }, centro: { x: 0, y: 0 }, angle }));
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '150px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+    [['🐘', 300, 0], ['🐢', 175, .05], ['🐖', 62, -.06]].forEach(([e, y, ang]) => { x.save(); x.translate(200, y); x.rotate(ang); x.fillText(e, 0, 0); x.restore(); });
     return c;
   },
 };
@@ -496,56 +502,94 @@ function inicio() {
     pieza(OBJETOS.torre(), TORRE, record(TORRE) ? `Tu récord: ${record(TORRE)}` : 'Solo o por turnos', menuTorre),
     pieza(OBJETOS.snake(), SNAKE, record(SNAKE) ? `Tu récord: ${record(SNAKE)}` : 'Con hambre de pastel', snake))));
 }
+/** Mejor del día y de la semana, contando esta partida; se reinician solos al cambiar de día o de semana. */
+function mejores(juego, puntos) {
+  const hoy = new Date(), dia = hoy.toLocaleDateString('sv');
+  const lunes = new Date(hoy); lunes.setDate(hoy.getDate() - (hoy.getDay() + 6) % 7);
+  const semana = lunes.toLocaleDateString('sv'), m = (guardado.d.mejores ||= {})[juego] ||= {};
+  for (const [k, periodo] of [['dia', dia], ['semana', semana]]) m[k] = m[k]?.[0] === periodo ? [periodo, Math.max(m[k][1], puntos)] : [periodo, puntos];
+  guardado.guardar();
+  return [m.dia[1], m.semana[1]];
+}
 function resultado(juego, puntos, otra, titulo) {
   const mejor = puntos > record(juego);
   if (mejor) { guardado.d.records[juego] = puntos; guardado.guardar(); papel(); }
+  // La torre, como en la app: «Se acabó», la puntuación y el mejor del día, de la semana y de siempre.
+  let tabla = null;
+  if (juego === TORRE) {
+    const [dia, semana] = mejores(juego, puntos);
+    const fila = (icono, nombre, valor) => el('div', { class: 'fila-mejor' }, el('span', {}, `${icono}  ${nombre}`), el('b', {}, String(valor)));
+    tabla = el('div', { class: 'mejores' }, fila('🏆', 'Mejor del día', dia), fila('🏅', 'Mejor de la semana', semana), fila('👑', 'Mejor de siempre', record(juego)));
+  }
   mostrar(el('main', { class: 'pantalla fija' }, cabeza(juego), el('div', { class: 'pantalla centro final' },
-    titulo ? el('h1', {}, titulo) : null, el('div', { class: 'num' }, String(puntos)), el('p', {}, mejor ? '¡Nuevo récord!' : `Tu récord es ${record(juego)}`),
+    titulo ? el('h1', {}, titulo) : juego === TORRE ? el('h1', {}, 'Se acabó') : null, el('div', { class: 'num' }, String(puntos)),
+    tabla || el('p', {}, mejor ? '¡Nuevo récord!' : `Tu récord es ${record(juego)}`), tabla && mejor ? el('p', {}, '¡Nuevo récord!') : null,
     el('button', { class: 'boton', onclick: otra }, 'Jugar otra vez'), el('button', { class: 'boton otro', onclick: volver }, 'Volver'))));
 }
 
 function mezclar(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
 // ---------- Torre de animales ----------
-const caja4 = (x, y, w, h) => [[x - w / 2, y - h / 2], [x + w / 2, y - h / 2], [x + w / 2, y + h / 2], [x - w / 2, y + h / 2]];
-const ovalo = (x, y, a, b) => Array.from({ length: 16 }, (_, i) => [x + a * Math.cos(i * Math.PI / 8), y + b * Math.sin(i * Math.PI / 8)]);
-/** Cuerpo de lomo plano, para que el de arriba tenga dónde apoyarse. */
-const lomo = (x, y, a, b) => Array.from({ length: 24 }, (_, i) => { const c = Math.cos(i * Math.PI / 12), s = Math.sin(i * Math.PI / 12); return [x + a * Math.sign(c) * Math.abs(c) ** .42, y + b * Math.sign(s) * Math.abs(s) ** .42]; });
-const ANIMALES = [
-  { n: 'Elefante', c: '#9db4c6', p: [caja4(-26, 26, 17, 26), caja4(14, 26, 17, 26), lomo(0, 0, 44, 28), lomo(42, -8, 20, 19), caja4(60, 8, 11, 40)], ojo: [46, -16], extra: ['#7f98ab', ovalo(30, -10, 11, 15)] },
-  { n: 'Jirafa', c: '#f5bd4f', p: [caja4(-20, 24, 9, 30), caja4(18, 24, 9, 30), lomo(0, 0, 34, 17), caja4(22, -22, 16, 36), lomo(27, -42, 21, 12)], ojo: [34, -44], extra: ['#b9772a', ovalo(-12, -2, 6, 5), ovalo(6, 3, 6, 4), ovalo(24, -28, 4, 5), ovalo(24, -12, 4, 5)] },
-  { n: 'Tortuga', c: '#63d6a4', p: [caja4(-22, 20, 15, 12), caja4(22, 20, 15, 12), ovalo(46, 4, 13, 10), [[-40, 14], [-37, -8], [-26, -23], [26, -23], [37, -8], [40, 14]]], ojo: [50, 2], extra: ['#2f9c70', ovalo(0, -8, 10, 9), ovalo(-22, 0, 7, 6), ovalo(21, 0, 7, 6)] },
-  { n: 'Cerdo', c: '#ff9fb0', p: [caja4(-20, 24, 12, 18), caja4(18, 24, 12, 18), lomo(0, 0, 38, 24), lomo(34, -6, 18, 17), caja4(51, -4, 8, 13)], ojo: [38, -11], extra: ['#e87d92', ovalo(28, -20, 6, 6), ovalo(51, -4, 2, 4)] },
-  { n: 'Cocodrilo', c: '#4fa66b', p: [caja4(-36, 14, 15, 14), caja4(22, 14, 15, 14), [[-46, -11], [-46, 11], [-92, 5]], caja4(-6, 0, 92, 23), caja4(58, 3, 46, 14)], ojo: [38, -7], extra: ['#fffdf3', caja4(62, 8, 34, 3)] },
-  { n: 'Pingüino', c: '#5b6ee1', p: [caja4(0, 30, 38, 9), lomo(0, 0, 25, 30)], ojo: [8, -16], extra: ['#fffdf3', ovalo(3, 7, 14, 20)] },
-  { n: 'Oveja', c: '#f3f1e4', p: [caja4(-16, 24, 9, 18), caja4(14, 24, 9, 18), lomo(0, 0, 36, 24), lomo(35, -8, 14, 15)], ojo: [39, -10], extra: ['#d8d3bd', ovalo(-12, -6, 8, 7), ovalo(6, -8, 8, 7), ovalo(-2, 8, 8, 7)] },
-];
+// Los mismos animales de la app: anchos y bajos, y su forma física es la silueta exacta del dibujo.
+const ANIMALES = [['🐘', 2.9], ['🐢', 2], ['🐑', 2.1], ['🐖', 2.1], ['🐊', 2.8], ['🦛', 2.6], ['🐄', 2.5], ['🦏', 2.7],
+  ['🐋', 2.8], ['🦭', 2.4], ['🦔', 1.9], ['🐗', 2.2], ['🐃', 2.6], ['🦬', 2.6], ['🐏', 2.2], ['🦫', 2]];
+const PX = 27; // pixeles por unidad de la app: animales algo más chicos que en la app
+const siluetas = new Map();
+/** Dibuja el emoji y saca su silueta (la mancha más grande) como franjas rectangulares exactas. */
+function silueta([emoji, t]) {
+  if (siluetas.has(emoji)) return siluetas.get(emoji);
+  const tam = t * PX, LADO = 192, N = 48;
+  const dibujo = document.createElement('canvas'); dibujo.width = dibujo.height = LADO;
+  const g = dibujo.getContext('2d'); g.font = `${LADO * .8}px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif`;
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(emoji, LADO / 2, LADO / 2 + LADO * .04);
+  const mini = document.createElement('canvas'); mini.width = mini.height = N;
+  const m = mini.getContext('2d', { willReadFrequently: true }); m.drawImage(dibujo, 0, 0, N, N);
+  const px = m.getImageData(0, 0, N, N).data, lleno = new Uint8Array(N * N);
+  for (let k = 0; k < N * N; k++) lleno[k] = px[k * 4 + 3] > 110 ? 1 : 0;
+  // solo la mancha más grande
+  const grupo = new Int32Array(N * N); let mejor = 0, mejorTam = 0, id = 0;
+  for (let k = 0; k < N * N; k++) {
+    if (!lleno[k] || grupo[k]) continue;
+    id++; let n = 0; const pila = [k]; grupo[k] = id;
+    while (pila.length) { const q = pila.pop(); n++; const x = q % N; for (const v of [x > 0 ? q - 1 : -1, x < N - 1 ? q + 1 : -1, q - N, q + N]) if (v >= 0 && v < N * N && lleno[v] && !grupo[v]) { grupo[v] = id; pila.push(v); } }
+    if (n > mejorTam) { mejorTam = n; mejor = id; }
+  }
+  // franjas: cada tramo de fila, juntando filas casi iguales
+  const cel = tam / N, rects = []; let abiertas = [];
+  const cerrar = (f, fin) => rects.push([(f[0] + f[1]) / 2 * cel - tam / 2, (f[2] + fin) / 2 * cel - tam / 2, (f[1] - f[0]) * cel, (fin - f[2]) * cel]);
+  for (let y = 0; y <= N; y++) {
+    const tramos = [];
+    if (y < N) for (let x = 0; x < N;) { if (grupo[y * N + x] === mejor && mejor) { const a = x; while (x < N && grupo[y * N + x] === mejor) x++; tramos.push([a, x]); } else x++; }
+    const siguen = [];
+    for (const f of abiertas) {
+      const i = tramos.findIndex(t => Math.abs(t[0] - f[0]) <= 1 && Math.abs(t[1] - f[1]) <= 1);
+      if (i >= 0) { const [t] = tramos.splice(i, 1); f[0] = Math.min(f[0], t[0]); f[1] = Math.max(f[1], t[1]); siguen.push(f); } else cerrar(f, y);
+    }
+    for (const t of tramos) siguen.push([t[0], t[1], y]);
+    abiertas = siguen;
+  }
+  const r = { emoji, tam, dibujo, rects };
+  siluetas.set(emoji, r);
+  return r;
+}
 function crearAnimal(a, giro) {
-  const { Bodies, Body, Vertices } = Matter;
-  const partes = a.p.map(v => { const vs = v.map(([x, y]) => ({ x, y })), c = Vertices.centre(Vertices.clockwiseSort(vs)); return Bodies.fromVertices(c.x, c.y, [vs]); });
-  const b = Body.create({ parts: partes, friction: .95, frictionStatic: 2, restitution: 0, frictionAir: .025, sleepThreshold: 30 });
-  Body.setInertia(b, b.inertia * 2); // se ladean más despacio: da tiempo de sufrir
-  b.animal = a; b.centro = { ...b.position };
+  const { Bodies, Body } = Matter, si = silueta(a);
+  const partes = si.rects.map(([x, y, w, h]) => Bodies.rectangle(x, y, w, h));
+  const b = Body.create({ parts: partes, friction: .95, frictionStatic: 2, restitution: 0, frictionAir: .03 });
+  b.animal = si; b.centro = { ...b.position };
   Body.setAngle(b, giro);
   return b;
 }
-function dibujarAnimal(x, b) {
-  const a = b.animal, forma = v => { x.beginPath(); v.forEach(([i, j], k) => k ? x.lineTo(i, j) : x.moveTo(i, j)); x.closePath(); };
-  x.save(); x.translate(b.position.x, b.position.y); x.rotate(b.angle); x.translate(-b.centro.x, -b.centro.y);
-  // Contorno por detrás y relleno encima: solo queda la orilla, como una calcomanía.
-  x.lineJoin = 'round'; x.lineWidth = 5; x.strokeStyle = '#1d1f4d'; x.fillStyle = a.c;
-  for (const v of a.p) { forma(v); x.stroke(); }
-  for (const v of a.p) { forma(v); x.fill(); }
-  x.fillStyle = a.extra[0]; for (const v of a.extra.slice(1)) { forma(v); x.fill(); }
-  if (a.n === 'Pingüino') { x.fillStyle = '#ff8a3d'; forma([[16, -14], [30, -9], [16, -6]]); x.fill(); }
-  x.fillStyle = '#fff'; x.beginPath(); x.arc(a.ojo[0], a.ojo[1], 4, 0, 7); x.fill();
-  x.fillStyle = '#0a2027'; x.beginPath(); x.arc(a.ojo[0] + 1, a.ojo[1], 2.2, 0, 7); x.fill();
+function dibujarAnimal(x, b, escala = 1) {
+  const a = b.animal;
+  x.save(); x.translate(b.position.x, b.position.y); x.rotate(b.angle); x.scale(escala, escala); x.translate(-b.centro.x, -b.centro.y);
+  x.drawImage(a.dibujo, -a.tam / 2, -a.tam / 2, a.tam, a.tam);
   x.restore();
 }
 function menuTorre() {
   mostrar(el('main', { class: 'pantalla fija' }, cabeza(TORRE), el('div', { class: 'pantalla centro final' },
-    el('p', { style: 'max-width:28em' }, 'Arrastra para mover el animal y toca para girarlo un poco. Luego suéltalo. Espera a que la torre se quede quieta para soltar el siguiente. En la compu: mueve el mouse, clic o R para girar, espacio para soltar.'),
-    el('button', { class: 'boton', onclick: () => torre(1) }, 'Jugar solo'), el('button', { class: 'boton otro', onclick: () => torre(2) }, 'Por turnos, dos jugadores'))));
+    el('p', { style: 'max-width:28em' }, 'Arrastra el dedo para mover el animal y toca la pantalla para girarlo un poco. Luego suéltalo. Espera a que la torre se quede quieta para soltar el siguiente. Si uno se cae de la base, se acabó. En la compu: mueve el mouse, clic o R para girar, espacio para soltar.'),
+    el('button', { class: 'boton', onclick: () => torre(1) }, 'Jugar solo'), el('button', { class: 'boton otro', onclick: () => torre(2) }, 'Por turnos, en este dispositivo'))));
 }
 /**
  * Igual que en la app: base ancha y un solo botón «Soltar», que se apaga mientras la torre se asienta.
@@ -555,7 +599,7 @@ function menuTorre() {
 function torre(jugadores) {
   const { Engine, Bodies, Body, Composite } = Matter;
   const motor = Engine.create({ positionIterations: 12, velocityIterations: 10 }), BASE = 150, LIMITE = 150;
-  const ZONA_FIJA = 85, HOLGURA = 2, GIRO = Math.PI / 12;
+  const ZONA_FIJA = 95, HOLGURA = 2, GIRO = Math.PI / 12;
   Composite.add(motor.world, Bodies.rectangle(0, 13, BASE * 2, 26, { isStatic: true, friction: .95, frictionStatic: 2 }));
   const nombres = [C.nombre[0].toUpperCase() + C.nombre.slice(1), C.yo];
   const turnoV = el('span', { 'aria-live': 'polite' }), cuentaV = el('span'), caja = el('div', { class: 'cancha' });
@@ -665,11 +709,8 @@ function torre(jugadores) {
     }
     if (mano) {
       // El animal nuevo aparece creciendo, y el giro se ve suave
-      const real = mano.angle, e = .3 + .7 * aparece;
-      Body.setAngle(mano, giroVisto);
-      x.save(); x.translate(mano.position.x, mano.position.y); x.scale(e, e); x.translate(-mano.position.x, -mano.position.y);
-      dibujarAnimal(x, mano); x.restore();
-      Body.setAngle(mano, real);
+      const real = mano.angle;
+      Body.setAngle(mano, giroVisto); dibujarAnimal(x, mano, .3 + .7 * aparece); Body.setAngle(mano, real);
     }
     x.restore();
   });
