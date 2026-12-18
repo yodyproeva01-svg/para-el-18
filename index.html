@@ -126,6 +126,13 @@ p { text-wrap: pretty; }
 .final .num { font: 400 clamp(5rem, 16vw, 9rem)/1 var(--grande); }
 .final .boton { width: min(100%, 340px); }
 @media (prefers-reduced-motion: reduce) { .pantalla, .lamina > *, .vela .llama, .pinata { animation: none; } }
+
+/* Felicidades: tulipanes de fondo */
+.flores { position: relative; max-width: none; background: #000; color: #fff; justify-content: flex-start; padding-top: max(9dvh, env(safe-area-inset-top)); }
+.flores > :not(video) { position: relative; z-index: 1; }
+.flores h1 { text-shadow: 0 3px 18px #000; }
+.tulipanes { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; pointer-events: none; }
+@media (orientation: portrait) { .tulipanes { object-fit: cover; } }
 </style>
 </head>
 <body>
@@ -414,8 +421,13 @@ function pastel() {
 function fiesta() {
   papel();
   musica.cumple();
-  mostrar(el('main', { class: 'pantalla fija centro', style: 'gap:22px' }, el('h1', {}, `¡Felicidades, ${C.nombre}!`),
+  // Tulipanes de fondo: crecen, se desvanecen y vuelven a crecer
+  const video = el('video', { class: 'tulipanes', src: 'tulipanes.mp4', muted: '', playsinline: '', loop: '', autoplay: '', preload: 'auto', 'aria-hidden': 'true' });
+  video.muted = true;
+  if (CALMA) { video.removeAttribute('loop'); video.removeAttribute('autoplay'); video.addEventListener('loadedmetadata', () => { video.currentTime = 20; }); }
+  mostrar(el('main', { class: 'pantalla fija centro flores', style: 'gap:22px' }, video, el('h1', {}, `¡Felicidades, ${C.nombre}!`),
     el('button', { class: 'boton', onclick: () => carta(true) }, 'Leer tu carta')));
+  if (!CALMA) video.play().catch(() => {});
   const r = setInterval(papel, 2400); alSalir.push(() => clearInterval(r));
 }
 
