@@ -424,10 +424,9 @@ function fiesta() {
   // Tulipanes de fondo: crecen, se desvanecen y vuelven a crecer
   const video = el('video', { class: 'tulipanes', src: 'tulipanes.mp4', muted: '', playsinline: '', loop: '', autoplay: '', preload: 'auto', 'aria-hidden': 'true' });
   video.muted = true;
-  if (CALMA) { video.removeAttribute('loop'); video.removeAttribute('autoplay'); video.addEventListener('loadedmetadata', () => { video.currentTime = 20; }); }
   mostrar(el('main', { class: 'pantalla fija centro flores', style: 'gap:22px' }, video, el('h1', {}, `¡Felicidades, ${C.nombre}!`),
     el('button', { class: 'boton', onclick: () => carta(true) }, 'Leer tu carta')));
-  if (!CALMA) video.play().catch(() => {});
+  video.play().catch(() => {});
   const r = setInterval(papel, 2400); alSalir.push(() => clearInterval(r));
 }
 
