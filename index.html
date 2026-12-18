@@ -231,10 +231,9 @@ const papel = (() => {
 // ---------- Música ----------
 /** Canción incrustada si la hay; si no, una cajita de música hecha con el propio navegador. */
 const musica = (() => {
-  let ctx, reloj, audio, cancion;
-  const INICIO_CANCION = 15; // segundos: empieza (y se repite) desde aquí
-  // Canción de la felicitación. Se prepara con el primer toque en el pastel, para que el navegador deje que suene después.
-  const preparar = () => { if (!cancion) { cancion = Object.assign(new Audio('atardecer.mp3'), { preload: 'auto', muted: true }); cancion.onended = () => { cancion.currentTime = INICIO_CANCION; cancion.play().catch(() => {}); }; cancion.play().then(() => { if (!cancion.dataset.ya) cancion.pause(); }).catch(() => {}); } };
+  let ctx, reloj, audio, pista = 0;
+  // Canciones de fondo desde el resumen, una tras otra (la primera ya viene recortada del segundo 15 al 60).
+  const LISTA = ['atardecer.mp3', 'flores.mp3'];
   const pasos = [0, 4, 7, 11, 12, 11, 7, 4, -3, 0, 4, 7, 9, 7, 4, 0, -7, -3, 0, 4, 5, 4, 0, -3, -5, -1, 2, 5, 7, 5, 2, -1].map(n => [n, .5]);
   const cumple = [[-5, .75], [-5, .25], [-3, 1], [-5, 1], [0, 1], [-1, 2], [-5, .75], [-5, .25], [-3, 1], [-5, 1], [2, 1], [0, 2],
     [-5, .75], [-5, .25], [7, 1], [4, 1], [0, 1], [-1, 1], [-3, 2], [5, .75], [5, .25], [4, 1], [0, 1], [2, 1], [0, 3]];
@@ -244,7 +243,19 @@ const musica = (() => {
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.13, t + .012); g.gain.exponentialRampToValueAtTime(.001, t + dura + .5);
     o.connect(g); o2.connect(g); g.connect(ctx.destination); o.start(t); o2.start(t); o.stop(t + dura + .55); o2.stop(t + dura + .55);
   }
-  function parar() { clearInterval(reloj); if (audio) audio.pause(); if (cancion) cancion.pause(); if (ctx) { ctx.close(); ctx = null; } }
+  function callarCaja() { clearInterval(reloj); if (ctx) { ctx.close(); ctx = null; } }
+  function parar() { callarCaja(); if (audio) audio.pause(); }
+  const sonandoLista = () => audio && !audio.paused;
+  function poner(i) {
+    pista = i % LISTA.length;
+    audio.src = LISTA[pista];
+    audio.play().catch(() => { /* el navegador la bloqueó: se intenta otra vez con el siguiente toque */ });
+  }
+  function lista() {
+    callarCaja();
+    if (!audio) { audio = new Audio(); audio.preload = 'auto'; audio.onended = () => poner(pista + 1); }
+    poner(0);
+  }
   function caja(notas, pulso) {
     parar();
     const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -254,19 +265,13 @@ const musica = (() => {
     reloj = setInterval(() => { while (ctx && t < ctx.currentTime + .5) { const [n, d] = notas[i++ % notas.length]; nota(n, t, d * pulso); t += d * pulso; } }, 120);
   }
   return {
-    fondo() {
-      if (!MUSICA) return caja(pasos, .42);
-      parar();
-      audio = audio || Object.assign(new Audio(MUSICA), { loop: true });
-      audio.currentTime = 0;
-      audio.play().catch(() => { /* el navegador la bloqueó: el resumen sigue en silencio */ });
-    },
-    cumple() { caja(cumple, .5); },
-    preparar,
-    cancion() { parar(); preparar(); cancion.dataset.ya = 1; cancion.muted = false; cancion.currentTime = INICIO_CANCION; cancion.play().catch(() => {}); },
-    sinCancion() { return !cancion || cancion.paused; },
-    pausa() { if (ctx) ctx.suspend().catch(() => {}); if (audio) audio.pause(); if (cancion) cancion.pause(); },
-    sigue() { if (ctx) ctx.resume().catch(() => {}); else if (cancion?.dataset.ya) cancion.play().catch(() => {}); else if (audio) audio.play().catch(() => {}); },
+    fondo: lista,
+    // Pastel y felicitación: si las canciones ya suenan, siguen; si no, empiezan.
+    cumple() { if (!sonandoLista()) caja(cumple, .5); },
+    cancion() { if (sonandoLista()) return; if (audio?.src) { callarCaja(); audio.play().catch(() => {}); } else lista(); }, // tras soplar, sigue donde iba
+    sinCancion: () => !sonandoLista(),
+    pausa() { if (ctx) ctx.suspend().catch(() => {}); if (audio) audio.pause(); },
+    sigue() { if (ctx) ctx.resume().catch(() => {}); else if (audio?.src) audio.play().catch(() => {}); },
     parar,
   };
 })();
@@ -399,14 +404,12 @@ function pastel() {
   const velas = [...dibujo.querySelectorAll('.vela')];
   let fin = false, flujo, cerrado = false;
   const apagar = v => {
-    musica.preparar();
     if (v.classList.contains('fuera')) return;
     v.classList.add('fuera');
     if (!fin && velas.every(a => a.classList.contains('fuera'))) { fin = true; aviso.textContent = 'Deseo enviado.'; papel(); luego(papel, 700); luego(fiesta, 1900); }
   };
   for (const v of velas) { v.addEventListener('click', () => apagar(v)); v.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') apagar(v); }); }
   const soplar = el('button', { class: 'boton otro', onclick: async () => {
-    musica.preparar();
     try { flujo = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { aviso.textContent = 'No pude usar el micrófono. Toca cada vela para apagarla.'; soplar.remove(); return; }
     if (cerrado) return flujo.getTracks().forEach(p => p.stop());
     musica.pausa();
