@@ -568,13 +568,41 @@ function silueta([emoji, t]) {
     for (const t of tramos) siguen.push([t[0], t[1], y]);
     abiertas = siguen;
   }
-  const r = { emoji, tam, dibujo, rects };
+  // Junta franjas vecinas en piezas convexas gruesas mientras sigan pegadas al dibujo:
+  // las tiras finas se atraviesan o se traban al caer.
+  const envolvente = ps => {
+    const o = [...ps].sort((a, b) => a.x - b.x || a.y - b.y), cruz = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    const mitad = l => { const r = []; for (const p of l) { while (r.length > 1 && cruz(r[r.length - 2], r[r.length - 1], p) <= 0) r.pop(); r.push(p); } r.pop(); return r; };
+    return [...mitad(o), ...mitad(o.reverse())];
+  };
+  const area = ps => Math.abs(ps.reduce((s, p, i) => { const q = ps[(i + 1) % ps.length]; return s + p.x * q.y - q.x * p.y; }, 0)) / 2;
+  let piezas = rects.map(([x, y, w, h]) => {
+    const esq = [{ x: x - w / 2, y: y - h / 2 }, { x: x + w / 2, y: y - h / 2 }, { x: x + w / 2, y: y + h / 2 }, { x: x - w / 2, y: y + h / 2 }];
+    return { esq, real: w * h, caja: [x - w / 2, y - h / 2, x + w / 2, y + h / 2] };
+  });
+  const tocan = (a, b) => a.caja[0] < b.caja[2] + .01 && b.caja[0] < a.caja[2] + .01 && a.caja[1] < b.caja[3] + .01 && b.caja[1] < a.caja[3] + .01;
+  for (let otra = true; otra;) {
+    otra = false; let mejor = null;
+    for (let i = 0; i < piezas.length; i++) for (let j = i + 1; j < piezas.length; j++) {
+      const a = piezas[i], b = piezas[j];
+      if (!tocan(a, b)) continue;
+      const esq = envolvente([...a.esq, ...b.esq]), sobra = area(esq) / (a.real + b.real);
+      if (sobra < 1.07 && (!mejor || sobra < mejor.sobra)) mejor = { i, j, esq, sobra };
+    }
+    if (mejor) {
+      const a = piezas[mejor.i], b = piezas[mejor.j];
+      piezas.splice(mejor.j, 1);
+      piezas[mejor.i] = { esq: mejor.esq, real: a.real + b.real, caja: [Math.min(a.caja[0], b.caja[0]), Math.min(a.caja[1], b.caja[1]), Math.max(a.caja[2], b.caja[2]), Math.max(a.caja[3], b.caja[3])] };
+      otra = true;
+    }
+  }
+  const r = { emoji, tam, dibujo, piezas: piezas.map(p => envolvente(p.esq)) };
   siluetas.set(emoji, r);
   return r;
 }
 function crearAnimal(a, giro) {
   const { Bodies, Body } = Matter, si = silueta(a);
-  const partes = si.rects.map(([x, y, w, h]) => Bodies.rectangle(x, y, w, h));
+  const partes = si.piezas.map(v => { const c = Matter.Vertices.centre(v); return Body.create({ position: c, vertices: v.map(p => ({ x: p.x, y: p.y })) }); });
   const b = Body.create({ parts: partes, friction: .95, frictionStatic: 2, restitution: 0, frictionAir: .03 });
   b.animal = si; b.centro = { ...b.position };
   Body.setAngle(b, giro);
@@ -598,7 +626,7 @@ function menuTorre() {
  */
 function torre(jugadores) {
   const { Engine, Bodies, Body, Composite } = Matter;
-  const motor = Engine.create({ positionIterations: 12, velocityIterations: 10 }), BASE = 150, LIMITE = 150;
+  const motor = Engine.create({ positionIterations: 20, velocityIterations: 16 }), BASE = 150, LIMITE = 150;
   const ZONA_FIJA = 95, HOLGURA = 2, GIRO = Math.PI / 12;
   Composite.add(motor.world, Bodies.rectangle(0, 13, BASE * 2, 26, { isStatic: true, friction: .95, frictionStatic: 2 }));
   const nombres = [C.nombre[0].toUpperCase() + C.nombre.slice(1), C.yo];
@@ -680,7 +708,12 @@ function torre(jugadores) {
     giroVisto += (giro - giroVisto) * Math.min(1, dt * 16);
     if (brillo >= 0) brillo = brillo + dt < .7 ? brillo + dt : -1;
     while (resto >= 1000 / 60) {
-      Engine.update(motor, 1000 / 60); resto -= 1000 / 60;
+      // Dos pasos cortos por cuadro y velocidad de caída limitada: nada se atraviesa.
+      for (let k = 0; k < 2; k++) {
+        for (const b of puestos) if (!b.isStatic && b.velocity.y > 6) Body.setVelocity(b, { x: b.velocity.x, y: 6 });
+        Engine.update(motor, 1000 / 120);
+      }
+      resto -= 1000 / 60;
       if (acabado) continue;
       if (puestos.some(b => b.position.y > 70)) { perder(); continue; }
       if (!mano) {
