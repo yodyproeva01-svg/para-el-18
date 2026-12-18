@@ -232,7 +232,7 @@ const papel = (() => {
 /** Canción incrustada si la hay; si no, una cajita de música hecha con el propio navegador. */
 const musica = (() => {
   let ctx, reloj, audio, pista = 0;
-  // Canciones de fondo desde el resumen, una tras otra (la primera ya viene recortada del segundo 15 al 60).
+  // Canciones de fondo desde el resumen, una tras otra (recortadas: Atardecer del segundo 15 al 60, Flores desde el 45).
   const LISTA = ['atardecer.mp3', 'flores.mp3'];
   const pasos = [0, 4, 7, 11, 12, 11, 7, 4, -3, 0, 4, 7, 9, 7, 4, 0, -7, -3, 0, 4, 5, 4, 0, -3, -5, -1, 2, 5, 7, 5, 2, -1].map(n => [n, .5]);
   const cumple = [[-5, .75], [-5, .25], [-3, 1], [-5, 1], [0, 1], [-1, 2], [-5, .75], [-5, .25], [-3, 1], [-5, 1], [2, 1], [0, 2],
